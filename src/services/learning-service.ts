@@ -43,7 +43,7 @@ export class LearningService {
     // Create project-specific database and engines
     const projectDbPath = config.getDatabasePath(path);
     const projectDatabase = new SQLiteDatabase(projectDbPath);
-    const projectVectorDB = new SemanticVectorDB(process.env.OPENAI_API_KEY);
+    const projectVectorDB = new SemanticVectorDB(process.env.OPENAI_API_KEY, config.getVectorDatabasePath(path));
     const projectSemanticEngine = new SemanticEngine(projectDatabase, projectVectorDB);
     const projectPatternEngine = new PatternEngine(projectDatabase);
 
@@ -140,7 +140,7 @@ export class LearningService {
           languagePrimary: codebaseAnalysis.languages?.[0],
           languagesDetected: codebaseAnalysis.languages || [],
           frameworkDetected: codebaseAnalysis.frameworks || [],
-          intelligenceVersion: '0.6.0',
+          intelligenceVersion: '0.6.1',
           lastFullScan: new Date()
         });
         insights.push(`   ✅ Created project metadata for ${path}`);

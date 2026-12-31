@@ -7,6 +7,9 @@
 
 **Giving AI coding assistants a memory that actually persists.**
 
+> [!NOTE]
+> **Maintenance mode.** In Memoria is stable and still works, but it isn't under active feature development. The latest release gets security fixes and dependency updates, and well-scoped community PRs are welcome and will be reviewed. Response times on issues may be slow. If you rely on In Memoria and want to help maintain it, open an issue.
+
 ## Quick Demo
 
 [![asciicast](https://asciinema.org/a/ZyD2bAZs1cURnqoFc3VHXemJx.svg)](https://asciinema.org/a/ZyD2bAZs1cURnqoFc3VHXemJx)
@@ -492,7 +495,7 @@ npm run build
 
 **Requirements**:
 
-- Node.js 18+
+- Node.js 20.9+
 - Rust 1.70+ (for building from source)
 - 2GB RAM minimum
 

@@ -1,6 +1,7 @@
 import { createInterface } from 'readline';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
+import { config as appConfig } from '../config/config.js';
 import { SQLiteDatabase } from '../storage/sqlite-db.js';
 import { SemanticEngine } from '../engines/semantic-engine.js';
 import { PatternEngine } from '../engines/pattern-engine.js';
@@ -164,7 +165,7 @@ export class InteractiveSetup {
 
     // Create configuration file
     const configFile = {
-      version: "0.6.0",
+      version: "0.6.1",
       project: {
         name: config.projectName,
         languages: config.languages
@@ -211,8 +212,8 @@ export class InteractiveSetup {
 
     try {
       // Initialize components
-      database = new SQLiteDatabase(join(config.projectPath, 'in-memoria.db'));
-      vectorDB = new SemanticVectorDB(); // Uses local embeddings only
+      database = new SQLiteDatabase(appConfig.getDatabasePath(config.projectPath));
+      vectorDB = new SemanticVectorDB(undefined, appConfig.getVectorDatabasePath(config.projectPath)); // Uses local embeddings only
       semanticEngine = new SemanticEngine(database, vectorDB);
       patternEngine = new PatternEngine(database);
 

@@ -7,6 +7,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  preflight:
+    name: Check version and npm login
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org/
+
+      - name: Tag matches package version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+
+      - name: npm token is valid
+        run: npm whoami
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
   build:
     strategy:
       fail-fast: false
@@ -79,7 +99,7 @@ jobs:
   publish-platform:
     name: Publish platform packages
     runs-on: ubuntu-latest
-    needs: build
+    needs: [preflight, build]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       matrix:
@@ -129,6 +149,11 @@ jobs:
       - name: Publish platform package
         run: |
           cd npm/${{ matrix.platform }}
+          # Lets a partly failed release be re-run
+          if npm view "@in-memoria/${{ matrix.platform }}@${GITHUB_REF_NAME#v}" version 2>/dev/null | grep -q .; then
+            echo "Already published, skipping"
+            exit 0
+          fi
           echo "📦 Publishing ${{ matrix.platform }} package..."
           npm publish --access public
         env:

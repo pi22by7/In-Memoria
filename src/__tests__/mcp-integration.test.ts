@@ -68,7 +68,7 @@ export function formatMessage(message: string): string {
 
     process.chdir(originalCwd);
     process.env = originalEnv;
-    rmSync(tempDir, { recursive: true, force: true });
+    rmSync(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   describe('Server Initialization', () => {
@@ -164,7 +164,7 @@ export function formatMessage(message: string): string {
       });
 
       expect(result.success).toBe(true);
-      expect(result.status.version).toBe('0.6.0');
+      expect(result.status.version).toBe('0.6.1');
       expect(result.status.components.database).toBeDefined();
       expect(result.status.intelligence).toBeDefined();
       expect(result.status.status).toMatch(/operational|ready_for_learning|degraded|critical/);

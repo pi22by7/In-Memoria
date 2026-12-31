@@ -1,7 +1,8 @@
-import { Surreal } from 'surrealdb';
+import { resolve } from 'path';
+import { RecordId, Surreal } from 'surrealdb';
 import * as SurrealNodeModule from '@surrealdb/node';
 import { globalProfiler, PerformanceOptimizer } from '../utils/performance-profiler.js';
-import { pipeline } from '@xenova/transformers';
+import { pipeline } from '@huggingface/transformers';
 import { Logger } from '../utils/logger.js';
 import { config } from '../config/config.js';
 
@@ -27,16 +28,36 @@ interface CodeDocument {
   id?: string;
   code: string;
   embedding?: number[];
+  embedding_model?: string;
   metadata: CodeMetadata;
   created: Date;
   updated: Date;
   [key: string]: unknown;
 }
 
+/**
+ * The SDK passes the database location through the URL parser, which rejects Windows
+ * drive paths and escapes spaces. Hand the engine the real path instead. The "/rpc"
+ * suffix is what the SDK appends, so existing databases are still found.
+ */
+function createEngines(dbPath: string): any {
+  const BaseEngine = (SurrealNodeModule as any).surrealdbNodeEngines().surrealkv;
+  const endpoint = `surrealkv://${dbPath.replace(/\\/g, '/')}/rpc`;
+
+  return {
+    surrealkv: class extends BaseEngine {
+      connect() {
+        return super.connect({ toString: () => endpoint });
+      }
+    }
+  };
+}
+
 export class SemanticVectorDB {
   private db: Surreal;
   private initialized: boolean = false;
   private localEmbeddingPipeline: any; // Use any to avoid complex typing issues
+  private readonly pipelineReady: Promise<void>;
 
   // Real vector operations with caching
   private embeddingCache = new Map<string, number[]>();
@@ -46,13 +67,13 @@ export class SemanticVectorDB {
   // Embedding progress tracking
   private hasLoggedEmbeddingStart = false;
 
-  constructor(_apiKey?: string) {
+  constructor(_apiKey?: string, dbPath: string = config.getVectorDatabasePath()) {
     this.db = new Surreal({
-      engines: (SurrealNodeModule as any).surrealdbNodeEngines(),
+      engines: createEngines(resolve(dbPath)),
     });
 
     // API key parameter kept for backwards compatibility but unused
-    this.initializeLocalEmbeddings();
+    this.pipelineReady = this.initializeLocalEmbeddings();
   }
 
   /**
@@ -62,9 +83,12 @@ export class SemanticVectorDB {
     try {
       Logger.info('🔧 Initializing local embedding pipeline...');
       // Use all-MiniLM-L6-v2 for quality local embeddings
+      // dtype 'q8' keeps the quantized model that @xenova/transformers v2 loaded by default;
+      // newer transformers.js defaults to fp32 on Node (larger download, different vectors).
       this.localEmbeddingPipeline = await pipeline(
         'feature-extraction',
-        'Xenova/all-MiniLM-L6-v2'
+        'Xenova/all-MiniLM-L6-v2',
+        { dtype: 'q8' }
       );
       Logger.info('✅ Local embedding pipeline ready');
     } catch (error: unknown) {
@@ -77,8 +101,7 @@ export class SemanticVectorDB {
     try {
       // Use SurrealKV for persistent storage of vector embeddings
       // IMPORTANT: Requires SURREAL_SYNC_DATA=true for crash safety
-      const dbPath = process.env.IN_MEMORIA_VECTOR_DB_PATH || 'in-memoria-vectors.db';
-      await this.db.connect(`surrealkv://${dbPath}`);
+      await this.db.connect('surrealkv://local');
 
       // Use database and namespace
       await this.db.use({
@@ -92,8 +115,9 @@ export class SemanticVectorDB {
         DEFINE ANALYZER OVERWRITE code_analyzer TOKENIZERS blank FILTERS lowercase,ascii;
         DEFINE TABLE OVERWRITE code_documents SCHEMAFULL;
         DEFINE FIELD OVERWRITE code ON code_documents TYPE string;
-        DEFINE FIELD OVERWRITE embedding ON code_documents TYPE array;
-        DEFINE FIELD OVERWRITE metadata ON code_documents TYPE object;
+        DEFINE FIELD OVERWRITE embedding ON code_documents TYPE array<float>;
+        DEFINE FIELD OVERWRITE embedding_model ON code_documents TYPE option<string>;
+        DEFINE FIELD OVERWRITE metadata ON code_documents FLEXIBLE TYPE object;
         DEFINE FIELD OVERWRITE created ON code_documents TYPE datetime DEFAULT time::now();
         DEFINE FIELD OVERWRITE updated ON code_documents TYPE datetime DEFAULT time::now();
         DEFINE INDEX OVERWRITE code_content ON code_documents COLUMNS code SEARCH ANALYZER code_analyzer BM25(1.2,0.75) HIGHLIGHTS;
@@ -115,12 +139,14 @@ export class SemanticVectorDB {
     const document: CodeDocument = {
       code,
       embedding,
+      embedding_model: this.embeddingModel,
       metadata,
       created: new Date(),
       updated: new Date()
     };
 
-    await this.db.create('code_documents', document);
+    // Keyed by concept, so learning again replaces entries instead of duplicating them.
+    await this.db.upsert(new RecordId('code_documents', metadata.id), document);
   }
 
   async storeMultipleEmbeddings(
@@ -139,6 +165,7 @@ export class SemanticVectorDB {
       codeChunks.map(async (code, index) => ({
         code,
         embedding: await this.generateEmbedding(code),
+        embedding_model: this.embeddingModel,
         metadata: metadataList[index],
         created: new Date(),
         updated: new Date()
@@ -147,7 +174,7 @@ export class SemanticVectorDB {
 
     // Insert multiple documents
     for (const doc of documents) {
-      await this.db.create('code_documents', doc);
+      await this.db.upsert(new RecordId('code_documents', doc.metadata.id), doc);
     }
   }
 
@@ -186,29 +213,29 @@ export class SemanticVectorDB {
       }));
     }
 
-    // Use SurrealDB's full-text search for semantic similarity
-    let searchQuery = `
-      SELECT *, search::score(1) AS similarity 
-      FROM code_documents 
-      WHERE code @@ $query
-    `;
+    const embedding = await this.generateEmbedding(query);
+    const filterConditions = Object.keys(filters ?? {})
+      .map(key => ` AND metadata.${key} = $${key}`)
+      .join('');
+    const params: Record<string, any> = { ...filters, query, limit, embedding, model: this.embeddingModel };
 
-    // Add filters if provided
-    if (filters) {
-      const filterConditions = Object.entries(filters)
-        .map(([key, value]) => `metadata.${key} = $${key}`)
-        .join(' AND ');
-      searchQuery += ` AND ${filterConditions}`;
+    // Vectors are only comparable when the same model produced them.
+    let results = await this.db.query(`
+      SELECT id, code, metadata, vector::similarity::cosine(embedding, $embedding) AS similarity
+      FROM code_documents
+      WHERE embedding_model = $model${filterConditions}
+      ORDER BY similarity DESC LIMIT $limit
+    `, params);
+
+    if (!(results[0] as any[])?.length) {
+      // Entries saved before 0.6.1 have no usable embedding, so match them by keyword.
+      results = await this.db.query(`
+        SELECT id, code, metadata, search::score(1) AS similarity
+        FROM code_documents
+        WHERE code @1@ $query${filterConditions}
+        ORDER BY similarity DESC LIMIT $limit
+      `, params);
     }
-
-    searchQuery += ` ORDER BY similarity DESC LIMIT $limit`;
-
-    const params: Record<string, any> = { query, limit };
-    if (filters) {
-      Object.assign(params, filters);
-    }
-
-    const results = await this.db.query(searchQuery, params);
     const documents = results[0] as any[] || [];
 
     return documents.map(doc => ({
@@ -243,6 +270,7 @@ export class SemanticVectorDB {
     await this.db.merge(id, {
       code,
       embedding,
+      embedding_model: this.embeddingModel,
       metadata,
       updated: new Date()
     });
@@ -283,6 +311,10 @@ export class SemanticVectorDB {
     };
   }
 
+  private get embeddingModel(): string {
+    return this.localEmbeddingPipeline ? 'all-MiniLM-L6-v2-q8' : 'fallback';
+  }
+
   // Generate semantic embeddings using the best available method
   private async generateEmbedding(text: string): Promise<number[]> {
     return this.generateRealSemanticEmbedding(text);
@@ -316,6 +348,8 @@ export class SemanticVectorDB {
    * Get local embeddings using transformers.js or fallback method
    */
   private async getLocalEmbedding(code: string): Promise<number[]> {
+    // Without this, text embedded while the model loads gets an incompatible fallback vector.
+    await this.pipelineReady;
     if (this.localEmbeddingPipeline) {
       try {
         const cleanCode = this.preprocessCodeForEmbedding(code);
@@ -633,6 +667,8 @@ export class SemanticVectorDB {
       .replace(/\/\/.*$/gm, '') // Remove comments
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .trim()
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2') // Split identifiers into words the model knows
+      .replace(/_+/g, ' ')
       .substring(0, 8000); // Limit for API
   }
 
@@ -704,7 +740,8 @@ export class SemanticVectorDB {
 
   // Cleanup method
   async close(): Promise<void> {
-    // Dispose of transformers.js pipeline to prevent hanging
+    // Dispose of transformers.js pipeline to prevent hanging, including one that is still loading
+    await this.pipelineReady;
     if (this.localEmbeddingPipeline) {
       try {
         // Check if the pipeline has a dispose method

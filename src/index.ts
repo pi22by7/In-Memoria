@@ -91,6 +91,10 @@ async function main() {
       await learnCodebase(getArgPath(args)!);
       break;
 
+    case 'migrate':
+      await migrateDatabase(getArgPath(args)!);
+      break;
+
     case 'analyze':
       await analyzeCodebase(getArgPath(args)!);
       break;
@@ -240,7 +244,7 @@ async function startWatcher(path: string): Promise<void> {
 
   // Initialize components
   const database = new SQLiteDatabase(config.getDatabasePath(path));
-  const vectorDB = new SemanticVectorDB(); // Uses local embeddings only
+  const vectorDB = new SemanticVectorDB(undefined, config.getVectorDatabasePath(path)); // Uses local embeddings only
   const semanticEngine = new SemanticEngine(database, vectorDB);
   const patternEngine = new PatternEngine(database);
   const analyzer = new ChangeAnalyzer(semanticEngine, patternEngine, database);
@@ -353,11 +357,33 @@ async function learnCodebase(path: string): Promise<void> {
   }
 }
 
+async function migrateDatabase(path: string): Promise<void> {
+  const { migrateLegacyDatabase } = await import('./services/legacy-migration.js');
+
+  try {
+    console.log('🔄 Checking database. If it needs migrating, the project is learned again, which can take a few minutes.');
+    const result = await migrateLegacyDatabase(path);
+
+    if (result.status === 'no-database') {
+      console.log('No In Memoria database found. Run `in-memoria learn` to create one.');
+    } else if (result.status === 'up-to-date') {
+      console.log(`✅ Database is already up to date (${result.conceptsAfter} concepts).`);
+    } else {
+      console.log(`✅ Migrated: ${result.conceptsBefore} stored concepts before, ${result.conceptsAfter} now.`);
+      console.log(`   Backup: ${result.backupDir}`);
+    }
+    process.exit(0);
+  } catch (error) {
+    console.error(`❌ Migration failed: ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
+}
+
 async function analyzeCodebase(path: string): Promise<void> {
   console.log(`Analyzing codebase: ${path}`);
 
   const database = new SQLiteDatabase(config.getDatabasePath(path));
-  const vectorDB = new SemanticVectorDB(); // Uses local embeddings only
+  const vectorDB = new SemanticVectorDB(undefined, config.getVectorDatabasePath(path)); // Uses local embeddings only
   const semanticEngine = new SemanticEngine(database, vectorDB);
   const patternEngine = new PatternEngine(database);
 
@@ -443,7 +469,7 @@ async function initializeProject(path: string): Promise<void> {
 
   // Create default configuration
   const defaultConfig = {
-    version: "0.6.0",
+    version: "0.6.1",
     intelligence: {
       enableRealTimeAnalysis: true,
       enablePatternLearning: true,
@@ -508,6 +534,7 @@ Commands:
   check [path] [options]    Run diagnostics and troubleshooting
   watch [path]             Start file watcher for real-time intelligence updates
   learn [path]             Learn from codebase and build intelligence
+  migrate [path]           Rebuild a database created before 0.6.1 (keeps a backup)
   analyze [path]           Analyze codebase and show insights
   init [path]              Initialize In Memoria for a project (basic)
   run <mcp_tool> [args]    Execute any MCP tool directly (e.g. run health_check)

@@ -2,7 +2,8 @@ import { SQLiteDatabase } from '../storage/sqlite-db.js';
 import { SemanticVectorDB } from '../storage/vector-db.js';
 import { SemanticEngine } from '../engines/semantic-engine.js';
 import { PatternEngine } from '../engines/pattern-engine.js';
-import { existsSync, statSync } from 'fs';
+import { config } from '../config/config.js';
+import { existsSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 
 export interface DebugOptions {
@@ -117,7 +118,7 @@ export class DebugTools {
     const results = { passed: 0, warnings: 0, errors: 0, suggestions: [] as string[] };
     
     try {
-      const dbPath = join(projectPath, 'in-memoria.db');
+      const dbPath = config.getDatabasePath(projectPath);
       
       // Check if database exists
       if (!existsSync(dbPath)) {
@@ -201,7 +202,7 @@ export class DebugTools {
 
     try {
       // Check if we can initialize intelligence components
-      const dbPath = join(projectPath, 'in-memoria.db');
+      const dbPath = config.getDatabasePath(projectPath);
       
       if (!existsSync(dbPath)) {
         console.log('  ❌ No database found for intelligence check');
@@ -210,7 +211,7 @@ export class DebugTools {
       }
 
       const database = new SQLiteDatabase(dbPath);
-      const vectorDB = new SemanticVectorDB(process.env.OPENAI_API_KEY);
+      const vectorDB = new SemanticVectorDB(process.env.OPENAI_API_KEY, config.getVectorDatabasePath(projectPath));
       const semanticEngine = new SemanticEngine(database, vectorDB);
       const patternEngine = new PatternEngine(database);
 
@@ -252,9 +253,11 @@ export class DebugTools {
       } catch (error: unknown) {
         console.log(`  ❌ Intelligence data access failed: ${error instanceof Error ? error.message : String(error)}`);
         results.errors++;
+      } finally {
+        semanticEngine.cleanup();
+        await vectorDB.close();
+        database.close();
       }
-
-      database.close();
 
     } catch (error: unknown) {
       console.log(`  ❌ Intelligence initialization failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -293,7 +296,7 @@ export class DebugTools {
         if (existsSync(configFile)) {
           console.log('  ⚙️  Configuration file exists');
           try {
-            const configContent = await import(`file://${configFile}`);
+            JSON.parse(readFileSync(configFile, 'utf-8'));
             console.log('  ✅ Configuration file is valid JSON');
             results.passed++;
           } catch (error) {
@@ -354,7 +357,7 @@ export class DebugTools {
     console.log('  🔍 Validating intelligence data consistency...');
 
     try {
-      const dbPath = join(projectPath, 'in-memoria.db');
+      const dbPath = config.getDatabasePath(projectPath);
       if (!existsSync(dbPath)) {
         console.log('  ❌ No database to validate');
         results.errors++;
@@ -429,7 +432,7 @@ export class DebugTools {
     console.log('  ⚡ Analyzing performance characteristics...');
 
     try {
-      const dbPath = join(projectPath, 'in-memoria.db');
+      const dbPath = config.getDatabasePath(projectPath);
       if (!existsSync(dbPath)) {
         console.log('  ❌ No database for performance analysis');
         results.errors++;

@@ -30,7 +30,7 @@ In Memoria is building the future of persistent AI intelligence for development.
 
 ### Prerequisites
 
-- **Node.js 18+** (20 LTS recommended, 24+ also supported)
+- **Node.js 20.9+** (22 LTS recommended, 24+ also supported)
 - **Rust 1.70+** with cargo
 - **Git** for version control
 - **VS Code** (recommended) with Rust-analyzer extension
@@ -42,7 +42,7 @@ In Memoria is building the future of persistent AI intelligence for development.
 git clone https://github.com/YOUR-USERNAME/in-memoria.git
 cd in-memoria
 
-# 2. Switch to Node.js 20 LTS or 24+ (if using nvm)
+# 2. Switch to Node.js 22 LTS or 24+ (if using nvm)
 nvm use 20  # or nvm use 24
 
 # 3. Install Node.js dependencies
