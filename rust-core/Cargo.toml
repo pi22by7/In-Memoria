@@ -34,7 +34,7 @@ php = ["dep:tree-sitter-php"]
 [dependencies]
 napi = { version = "3.4", default-features = false, features = ["napi6", "async", "tokio_rt"], optional = true }
 napi-derive = { version = "3.3", optional = true }
-tree-sitter = "0.25"
+tree-sitter = "0.27"
 tree-sitter-typescript = { version = "0.23", optional = true }
 tree-sitter-javascript = { version = "0.23", optional = true }
 tree-sitter-rust = { version = "0.24", optional = true }
