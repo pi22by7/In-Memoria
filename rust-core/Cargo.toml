@@ -36,7 +36,7 @@ napi = { version = "3.4", default-features = false, features = ["napi6", "async"
 napi-derive = { version = "3.3", optional = true }
 tree-sitter = "0.25"
 tree-sitter-typescript = { version = "0.23", optional = true }
-tree-sitter-javascript = { version = "0.23", optional = true }
+tree-sitter-javascript = { version = "0.25", optional = true }
 tree-sitter-rust = { version = "0.24", optional = true }
 tree-sitter-python = { version = "0.23", optional = true }
 tree-sitter-sequel = { version = "0.3.8", optional = true }
