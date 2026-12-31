@@ -68,7 +68,7 @@ export function formatMessage(message: string): string {
 
     process.chdir(originalCwd);
     process.env = originalEnv;
-    rmSync(tempDir, { recursive: true, force: true });
+    rmSync(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   describe('Server Initialization', () => {

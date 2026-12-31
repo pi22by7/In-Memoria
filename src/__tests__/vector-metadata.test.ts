@@ -9,12 +9,14 @@ vi.mock('@huggingface/transformers', () => ({
 }));
 
 describe('SemanticVectorDB metadata', () => {
+  const originalCwd = process.cwd();
   let dir: string;
   let db: SemanticVectorDB;
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'in-memoria-vectors-'));
-    vi.stubEnv('IN_MEMORIA_VECTOR_DB_PATH', join(dir, 'vectors.db'));
+    vi.stubEnv('IN_MEMORIA_VECTOR_DB_PATH', 'vectors.db');
+    process.chdir(dir);
     db = new SemanticVectorDB();
     await db.initialize('test');
   });
@@ -22,7 +24,8 @@ describe('SemanticVectorDB metadata', () => {
   afterEach(async () => {
     await db.close();
     vi.unstubAllEnvs();
-    rmSync(dir, { recursive: true, force: true });
+    process.chdir(originalCwd);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it('keeps metadata, so results can be traced to and filtered by file', async () => {

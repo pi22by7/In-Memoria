@@ -114,7 +114,8 @@ async function rebuildDatabase(root: string, dbPath: string, relearn: Relearn): 
     }
     copyFileSync(dbBackup, dbPath);
     if (movedVectors) {
-      rmSync(vectorPath, { recursive: true, force: true });
+      // Windows can release the database files slightly after close().
+      rmSync(vectorPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       renameSync(vectorBackup, vectorPath);
     }
     throw error;
