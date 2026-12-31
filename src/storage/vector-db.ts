@@ -1,7 +1,7 @@
 import { Surreal } from 'surrealdb';
 import * as SurrealNodeModule from '@surrealdb/node';
 import { globalProfiler, PerformanceOptimizer } from '../utils/performance-profiler.js';
-import { pipeline } from '@xenova/transformers';
+import { pipeline } from '@huggingface/transformers';
 import { Logger } from '../utils/logger.js';
 import { config } from '../config/config.js';
 
@@ -37,6 +37,7 @@ export class SemanticVectorDB {
   private db: Surreal;
   private initialized: boolean = false;
   private localEmbeddingPipeline: any; // Use any to avoid complex typing issues
+  private readonly pipelineReady: Promise<void>;
 
   // Real vector operations with caching
   private embeddingCache = new Map<string, number[]>();
@@ -52,7 +53,7 @@ export class SemanticVectorDB {
     });
 
     // API key parameter kept for backwards compatibility but unused
-    this.initializeLocalEmbeddings();
+    this.pipelineReady = this.initializeLocalEmbeddings();
   }
 
   /**
@@ -62,9 +63,12 @@ export class SemanticVectorDB {
     try {
       Logger.info('🔧 Initializing local embedding pipeline...');
       // Use all-MiniLM-L6-v2 for quality local embeddings
+      // dtype 'q8' keeps the quantized model that @xenova/transformers v2 loaded by default;
+      // newer transformers.js defaults to fp32 on Node (larger download, different vectors).
       this.localEmbeddingPipeline = await pipeline(
         'feature-extraction',
-        'Xenova/all-MiniLM-L6-v2'
+        'Xenova/all-MiniLM-L6-v2',
+        { dtype: 'q8' }
       );
       Logger.info('✅ Local embedding pipeline ready');
     } catch (error: unknown) {
@@ -93,7 +97,7 @@ export class SemanticVectorDB {
         DEFINE TABLE OVERWRITE code_documents SCHEMAFULL;
         DEFINE FIELD OVERWRITE code ON code_documents TYPE string;
         DEFINE FIELD OVERWRITE embedding ON code_documents TYPE array;
-        DEFINE FIELD OVERWRITE metadata ON code_documents TYPE object;
+        DEFINE FIELD OVERWRITE metadata ON code_documents FLEXIBLE TYPE object;
         DEFINE FIELD OVERWRITE created ON code_documents TYPE datetime DEFAULT time::now();
         DEFINE FIELD OVERWRITE updated ON code_documents TYPE datetime DEFAULT time::now();
         DEFINE INDEX OVERWRITE code_content ON code_documents COLUMNS code SEARCH ANALYZER code_analyzer BM25(1.2,0.75) HIGHLIGHTS;
@@ -704,7 +708,8 @@ export class SemanticVectorDB {
 
   // Cleanup method
   async close(): Promise<void> {
-    // Dispose of transformers.js pipeline to prevent hanging
+    // Dispose of transformers.js pipeline to prevent hanging, including one that is still loading
+    await this.pipelineReady;
     if (this.localEmbeddingPipeline) {
       try {
         // Check if the pipeline has a dispose method

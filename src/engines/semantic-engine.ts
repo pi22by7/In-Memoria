@@ -1,3 +1,4 @@
+import { createConceptId } from '../storage/concept-id.js';
 import { SemanticAnalyzer, BlueprintAnalyzer, FrameworkDetector } from '../rust-bindings.js';
 import { SQLiteDatabase, SemanticConcept } from '../storage/sqlite-db.js';
 import { SemanticVectorDB } from '../storage/vector-db.js';
@@ -260,18 +261,20 @@ export class SemanticEngine {
       // Store in vector database for semantic search
       await this.vectorDB.initialize();
 
-      const result = concepts.map((c: any) => ({
-        id: c.id,
-        name: c.name,
-        type: c.conceptType,
-        confidence: c.confidence,
-        filePath: c.filePath,
-        lineRange: {
-          start: c.lineRange.start,
-          end: c.lineRange.end
-        },
-        relationships: c.relationships
+      const conceptsById = new Map(concepts.map((c: any) => {
+        const lineRange = { start: c.lineRange.start, end: c.lineRange.end };
+        const id = createConceptId({ name: c.name, type: c.conceptType, filePath: c.filePath, lineRange });
+        return [id, {
+          id,
+          name: c.name,
+          type: c.conceptType,
+          confidence: c.confidence,
+          filePath: c.filePath,
+          lineRange,
+          relationships: c.relationships
+        }] as const;
       }));
+      const result = [...conceptsById.values()];
 
       // Store concepts for persistence (with error handling and progress updates)
       const totalToStore = result.length;

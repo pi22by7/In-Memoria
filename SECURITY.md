@@ -10,9 +10,10 @@ Security updates are provided for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.4.x   | ✅ Yes             |
-| 0.3.x   | ⚠️ Security fixes only |
-| < 0.3   | ❌ No              |
+| 0.6.x   | ✅ Security fixes   |
+| < 0.6   | ❌ No              |
+
+In Memoria is in **maintenance mode**: only the latest 0.6.x release receives security and dependency updates. Please upgrade to the latest version before reporting.
 
 ## Security Principles
 
@@ -35,7 +36,7 @@ Security updates are provided for the following versions:
 
 **Please DO NOT report security vulnerabilities through public GitHub issues.**
 
-Instead, please report security vulnerabilities by emailing the maintainer directly. You can find the email address in the `package.json` file under the `author` field.
+Instead, please use GitHub's private vulnerability reporting: [Report a vulnerability](https://github.com/pi22by7/In-Memoria/security/advisories/new).
 
 ### What to Include
 

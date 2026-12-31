@@ -2,7 +2,7 @@ import { SQLiteDatabase } from '../storage/sqlite-db.js';
 import { SemanticVectorDB } from '../storage/vector-db.js';
 import { SemanticEngine } from '../engines/semantic-engine.js';
 import { PatternEngine } from '../engines/pattern-engine.js';
-import { existsSync, statSync } from 'fs';
+import { existsSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 
 export interface DebugOptions {
@@ -252,9 +252,11 @@ export class DebugTools {
       } catch (error: unknown) {
         console.log(`  ❌ Intelligence data access failed: ${error instanceof Error ? error.message : String(error)}`);
         results.errors++;
+      } finally {
+        semanticEngine.cleanup();
+        await vectorDB.close();
+        database.close();
       }
-
-      database.close();
 
     } catch (error: unknown) {
       console.log(`  ❌ Intelligence initialization failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -293,7 +295,7 @@ export class DebugTools {
         if (existsSync(configFile)) {
           console.log('  ⚙️  Configuration file exists');
           try {
-            const configContent = await import(`file://${configFile}`);
+            JSON.parse(readFileSync(configFile, 'utf-8'));
             console.log('  ✅ Configuration file is valid JSON');
             results.passed++;
           } catch (error) {
