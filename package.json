@@ -65,7 +65,7 @@
     "@huggingface/transformers": "^4.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@surrealdb/node": "^1.0.0-beta.3",
-    "better-sqlite3": "^12.4.1",
+    "better-sqlite3": "~12.9.0",
     "chokidar": "^4.0.3",
     "eventemitter3": "^5.0.1",
     "glob": "^15.0.20",
