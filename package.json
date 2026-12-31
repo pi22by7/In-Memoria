@@ -6,7 +6,7 @@
   "main": "dist/index.js",
   "type": "module",
   "bin": {
-    "in-memoria": "./dist/index.js"
+    "in-memoria": "dist/index.js"
   },
   "files": [
     "dist",
@@ -58,6 +58,10 @@
   ],
   "author": "Piyush Airani",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pi22by7/In-Memoria.git"
+  },
   "engines": {
     "node": ">=20.9.0"
   },
