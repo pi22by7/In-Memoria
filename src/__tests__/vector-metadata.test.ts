@@ -1,46 +1,61 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SemanticVectorDB } from '../storage/vector-db.js';
 
+// Stands in for the model: words about signing in share one direction, everything else another.
 vi.mock('@huggingface/transformers', () => ({
-  pipeline: async () => { throw new Error('model disabled in tests'); }
+  pipeline: async () => async (text: string) => {
+    const data = new Float32Array(384);
+    data[/login|authenticate/i.test(text) ? 0 : 1] = 1;
+    data[2] = 0.25;
+    return { data };
+  }
 }));
 
-describe('SemanticVectorDB metadata', () => {
-  const originalCwd = process.cwd();
+const metadata = (id: string, filePath: string) => ({
+  id, filePath, functionName: id, language: 'typescript', complexity: 1, lineCount: 3, lastModified: new Date()
+});
+
+describe('SemanticVectorDB', () => {
   let dir: string;
+  let dbPath: string;
   let db: SemanticVectorDB;
 
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'in-memoria-vectors-'));
-    vi.stubEnv('IN_MEMORIA_VECTOR_DB_PATH', 'vectors.db');
-    process.chdir(dir);
-    db = new SemanticVectorDB();
+    dir = mkdtempSync(join(tmpdir(), 'in-memoria vectors-'));
+    dbPath = join(dir, 'vectors.db');
+    db = new SemanticVectorDB(undefined, dbPath);
     await db.initialize('test');
+    await db.storeCodeEmbedding('authenticateUser', metadata('authenticateUser', 'src/a.ts'));
+    await db.storeCodeEmbedding('renderChart', metadata('renderChart', 'src/b.ts'));
   });
 
   afterEach(async () => {
     await db.close();
-    vi.unstubAllEnvs();
-    process.chdir(originalCwd);
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
+  it('stores the database at an absolute path containing spaces', () => {
+    expect(existsSync(dbPath)).toBe(true);
+  });
+
+  it('ranks by meaning rather than shared keywords', async () => {
+    const found = await db.findSimilarCode('login', 5);
+    expect(found.map(r => r.code)).toEqual(['authenticateUser', 'renderChart']);
+    expect(found[0].similarity).toBeCloseTo(1);
+    expect(found[1].similarity).toBeLessThan(0.5);
+  });
+
   it('keeps metadata, so results can be traced to and filtered by file', async () => {
-    for (const filePath of ['src/a.ts', 'src/b.ts']) {
-      await db.storeCodeEmbedding('alpha function', {
-        id: filePath, filePath, functionName: 'alpha', language: 'typescript',
-        complexity: 1, lineCount: 3, lastModified: new Date()
-      });
-    }
-
-    const found = await db.findSimilarCode('alpha', 5);
-    expect(found.map(r => r.metadata.filePath).sort()).toEqual(['src/a.ts', 'src/b.ts']);
-
-    const byFile = await db.findSimilarCodeByFile('src/a.ts');
+    const byFile = await db.findSimilarCodeByFile('src/b.ts');
     expect(byFile).toHaveLength(1);
-    expect(byFile[0].metadata).toMatchObject({ filePath: 'src/a.ts', functionName: 'alpha', lineCount: 3 });
+    expect(byFile[0].metadata).toMatchObject({ filePath: 'src/b.ts', functionName: 'renderChart', lineCount: 3 });
+  });
+
+  it('replaces an entry stored again instead of duplicating it', async () => {
+    await db.storeCodeEmbedding('authenticateUser', metadata('authenticateUser', 'src/a.ts'));
+    expect((await db.getCollectionStats()).count).toBe(2);
   });
 });

@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Most learned concepts were never saved.** Concept IDs were millisecond timestamps, so concepts extracted in the same millisecond overwrote each other in the database. IDs are now derived from each concept's file, type, name, and line range.
 - **Semantic search results lost their file paths.** The vector database dropped each entry's metadata when saving, so results could not be traced to a file or filtered by file or language.
+- **Semantic search never used embeddings.** They were saved as empty lists, so search only matched keywords. Embeddings are now saved and used to rank results by meaning, with keyword matching for databases that have not been migrated.
+- Learning unchanged code again no longer adds duplicate search entries.
+- `IN_MEMORIA_VECTOR_DB_PATH` accepts full Windows paths and paths with spaces, and `IN_MEMORIA_STORAGE_DIR` now also applies to the vector database, `check` and `setup`.
+- By default the vector database is created in the project being learned, not the directory the command was run from.
 - `in-memoria check` no longer hangs after printing its report, and no longer reports a valid `config.json` as invalid JSON.
 
 ### 🔄 **Upgrading**

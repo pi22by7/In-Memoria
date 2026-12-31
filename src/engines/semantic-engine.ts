@@ -402,7 +402,7 @@ export class SemanticEngine {
       const results = await this.vectorDB.findSimilarCode(query, limit);
 
       return results.map(result => ({
-        concept: result.metadata.functionName || result.metadata.className || 'unknown',
+        concept: result.metadata.functionName || result.metadata.className || result.code,
         similarity: result.similarity,
         filePath: result.metadata.filePath
       }));

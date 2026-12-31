@@ -29,8 +29,8 @@ const relearnProject: Relearn = path => LearningService.learnFromCodebase(path, 
  * Rebuild a database written before 0.6.1. Concepts lost to ID collisions were never
  * saved, so the project has to be learned again rather than converted in place.
  *
- * Changes the working directory to the project, because the vector database and
- * previously stored relative file paths are resolved against it.
+ * Changes the working directory to the project, because previously
+ * stored relative file paths are resolved against it.
  */
 export async function migrateLegacyDatabase(
   projectPath: string,
@@ -60,8 +60,7 @@ export async function migrateLegacyDatabase(
 
 async function rebuildDatabase(root: string, dbPath: string, relearn: Relearn): Promise<LegacyMigrationResult> {
   process.chdir(root);
-  // Same lookup as SemanticVectorDB.initialize(), which does not use the configured storage directory.
-  const vectorPath = resolve(process.env.IN_MEMORIA_VECTOR_DB_PATH || 'in-memoria-vectors.db');
+  const vectorPath = resolve(config.getVectorDatabasePath(root));
   const ownsDatabase = resolve(dbPath).startsWith(root + sep);
   const ownsVectors = vectorPath.startsWith(root + sep);
 
